@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Murderer vs Sheriff</title><style>
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#fff;font:16px Arial,sans-serif;padding:18px}
+main{max-width:700px;margin:auto}h1{font-size:26px}section{background:#1d2a40;padding:16px;border-radius:14px;margin:14px 0}
+input,select,button{font:inherit;padding:12px;border-radius:9px;border:0;margin:5px 0;width:100%}
+button{background:#27b36a;color:white;font-weight:bold}button:disabled{opacity:.4}
+.row{display:flex;gap:8px}.row>*{flex:1}.slots{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.slot{background:#293b56;padding:12px;border-radius:9px}.arena{height:310px;position:relative;background:linear-gradient(135deg,#34445d,#172338);border:3px solid #657a9a;border-radius:12px;overflow:hidden}
+.player{position:absolute;transform:translate(-50%,-50%);background:#ffd166;color:#182033;border-radius:50%;padding:8px;font-size:12px;font-weight:bold;min-width:38px;text-align:center}
+small{color:#bdcce0}
+</style></head><body><main><h1>🔪 Murderer vs Sheriff</h1><p>Game mini online • Maksimal 4 pemain per lobi</p>
+<section id="entry"><input id="name" placeholder="Nama pemain (2–16 karakter)" maxlength="16">
+<div class="row"><button id="create">Buat Lobi</button><button id="join">Gabung Lobi</button></div>
+<input id="code" placeholder="Kode lobi untuk bergabung"><small>Bagikan kode lobi kepada teman-temanmu.</small></section>
+<section id="lobby" hidden><h2>🏠 Lobi</h2><p>Kode lobi: <b id="roomCode"></b></p><button id="copy">Salin Kode Lobi</button>
+<div class="slots" id="slots"></div><p>Peta (khusus host)</p><select id="map"><option>Kota</option><option>Sekolah</option><option>Rumah Besar</option></select>
+<button id="start" disabled>Mulai (perlu 4 pemain)</button><p id="status">Menunggu pemain...</p></section>
+<section id="game" hidden><h2 id="role">Permainan</h2><p id="mapName"></p><div class="arena" id="arena"></div>
+<div class="row"><button data-move="up">▲</button><button data-move="left">◀</button><button data-move="down">▼</button><button data-move="right">▶</button></div><p><small>Prototype awal: gerakan dan tampilan sederhana.</small></p></section>
+</main><script src="/socket.io/socket.io.js"></script><script>
+const socket=io();let code="",isHost=false,roomState=null,x=50,y=50;
+const $=id=>document.getElementById(id);
+function playerName(){return $("name").value.trim()}
+$("create").onclick=()=>socket.emit("createRoom",{name:playerName()},r=>{if(r.error)alert(r.error);else{code=r.code;isHost=true;showLobby()}});
+$("join").onclick=()=>socket.emit("joinRoom",{name:playerName(),code:$("code").value},r=>{if(r.error)alert(r.error);else{code=r.code;isHost=false;showLobby()}});
+function showLobby(){$("entry").hidden=true;$("lobby").hidden=false;$("roomCode").textContent=code}
+$("copy").onclick=()=>navigator.clipboard?.writeText(code).then(()=>alert("Kode disalin: "+code)).catch(()=>alert("Kode lobi: "+code));
+$("map").onchange=()=>socket.emit("chooseMap",$("map").value);
+$("start").onclick=()=>socket.emit("startRound");
+socket.on("roomUpdate",r=>{roomState=r;code=r.code;$("roomCode").textContent=r.code;$("map").value=r.map;
+$("slots").innerHTML="";for(let i=0;i<4;i++){let p=r.players[i];let d=document.createElement("div");d.className="slot";d.textContent=p?("👤 "+p.name):"⌛ Menunggu pemain";$("slots").appendChild(d)}
+$("start").disabled=!(r.players.length===4&&isHost&&!r.started);$("start").hidden=!isHost;
+$("status").textContent=r.players.length+"/4 pemain • "+(r.started?"Permainan dimulai":"Menunggu pemain");
+if(r.started){$("lobby").hidden=true;$("game").hidden=false;let me=r.players.find(p=>p.id===socket.id);$("role").textContent="Peran kamu: "+(me?.role||"Pemain");$("mapName").textContent="Peta: "+r.map;render(r)}
+});
+function render(r){$("arena").innerHTML="";r.players.forEach(p=>{let d=document.createElement("div");d.className="player";d.style.left=p.x+"%";d.style.top=p.y+"%";d.textContent=p.name;$("arena").appendChild(d)})}
+document.querySelectorAll("[data-move]").forEach(b=>b.onclick=()=>{let v=b.dataset.move;if(v==="up")y-=5;if(v==="down")y+=5;if(v==="left")x-=5;if(v==="right")x+=5;socket.emit("move",{x,y})});
+</script></body></html>
